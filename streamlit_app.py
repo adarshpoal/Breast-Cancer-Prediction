@@ -181,18 +181,45 @@ clinical = {
 st.divider()
 st.header("2. Cell Test Result")
 
+# Set the initial sample
+if "cell_sample" not in st.session_state:
+    st.session_state["cell_sample"] = "Sample A - Malignant example"
+
+# Initialize all 30 measurements
+for feature in features:
+    key = "measurement_" + feature
+    if key not in st.session_state:
+        st.session_state[key] = float(malignant[feature])
+
+
+# Reset measurements whenever the selected sample changes
+def update_cell_measurements():
+    selected = st.session_state["cell_sample"]
+
+    if selected.startswith("Sample A"):
+        selected_data = malignant
+    else:
+        selected_data = benign
+
+    for feature in features:
+        key = "measurement_" + feature
+        st.session_state[key] = float(selected_data[feature])
+
+
 sample_name = st.radio(
     "Choose a sample cell test",
     ["Sample A - Malignant example", "Sample B - Benign example"],
-    horizontal=False
+    horizontal=False,
+    key="cell_sample",
+    on_change=update_cell_measurements
 )
 
 if sample_name.startswith("Sample A"):
-    sample = malignant
     sample_label = "Malignant example"
 else:
-    sample = benign
     sample_label = "Benign example"
+
+st.success("Selected sample: " + sample_label)
 
 st.caption(
     "These are sample measurements from the Wisconsin dataset, "
@@ -200,17 +227,21 @@ st.caption(
 )
 
 with st.expander("See and edit the 30 measurements"):
-    edited = {}
     columns = st.columns(2)
 
     for i, feature in enumerate(features):
         with columns[i % 2]:
-            edited[feature] = st.number_input(
+            st.number_input(
                 feature,
-                value=float(sample[feature]),
                 format="%.4f",
                 key="measurement_" + feature
             )
+
+# Collect the current measurement values
+edited = {
+    feature: float(st.session_state["measurement_" + feature])
+    for feature in features
+}
 
 # ---------------- PREDICTION ----------------
 st.divider()
