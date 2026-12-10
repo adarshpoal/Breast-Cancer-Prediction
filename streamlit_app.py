@@ -15,6 +15,55 @@ st.set_page_config(
 # ---------------- CUSTOM DESIGN ----------------
 st.markdown("""
 <style>
+
+.stApp {
+    background: linear-gradient(135deg, #fff7fb 0%, #f4edff 100%);
+    color: #29243a;
+}
+
+.block-container {
+    max-width: 1050px;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+.hero {
+    background: linear-gradient(120deg, #c02672, #7138b5);
+    padding: 42px 24px;
+    border-radius: 24px;
+    box-shadow: 0 12px 35px rgba(113, 56, 181, .2);
+}
+
+.result {
+    padding: 24px;
+    border-radius: 18px;
+    text-align: center;
+    color: white;
+    font-size: 22px;
+    font-weight: 700;
+    margin: 12px 0 20px;
+}
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background: rgba(255,255,255,.9);
+    border: 1px solid #eee4f3;
+    border-radius: 18px;
+}
+
+.stButton > button {
+    background: linear-gradient(120deg, #c02672, #7138b5);
+    color: white;
+    border: 0;
+    border-radius: 14px;
+    min-height: 52px;
+    font-weight: 700;
+}
+
+.small-note {
+    text-align: center;
+    color: #766879;
+    font-size: 12px;
+}
 .stApp {
     background: #fdf3f7;
 }
@@ -246,117 +295,104 @@ edited = {
 # ---------------- PREDICTION ----------------
 st.divider()
 st.header("3. Get Your Result")
+st.caption(
+    "Run the screening once. If the model predicts a malignant pattern, "
+    "the app will also show the demonstration stage estimate."
+)
 
-col1, col2 = st.columns(2)
+if "screening_result" not in st.session_state:
+    st.session_state.screening_result = None
+if "screening_error" not in st.session_state:
+    st.session_state.screening_error = None
 
-with col1:
-    full = st.button("🔍 Get Full Result", use_container_width=True)
-
-with col2:
-    stage_only = st.button("📊 Stage Only", use_container_width=True)
-
-if full or stage_only:
+if st.button("🔍 Run Breast Cancer Screening", use_container_width=True):
+    st.session_state.screening_error = None
 
     try:
-        with st.spinner("Analyzing information..."):
-
-            if full:
-                result = bc.full_pipeline(edited, clinical)
-                diagnosis = result["diagnosis"]
-
-                st.subheader("Diagnosis Result")
-
-                is_malignant = diagnosis["label"] == "Malignant"
-
-                if is_malignant:
-                    st.markdown(
-                        '<div class="result" style="background:#d63a4a">'
-                        'Cancer likely (Malignant)</div>',
-                        unsafe_allow_html=True
-                    )
-                else:
-                    st.markdown(
-                        '<div class="result" style="background:#1f9d63">'
-                        'Not cancer (Benign)</div>',
-                        unsafe_allow_html=True
-                    )
-
-                st.metric(
-                    "Malignancy probability",
-                    f'{diagnosis["p_malignant"] * 100:.2f}%'
-                )
-
-                st.metric(
-                    "Benign probability",
-                    f'{diagnosis["p_benign"] * 100:.2f}%'
-                )
-
-                if not is_malignant:
-                    st.info("Staging skipped because the model predicted benign.")
-
-            else:
-                result = {
-                    "staging": bc.predict_stage(clinical)
-                }
-
-            # ---------------- STAGING ----------------
-            if isinstance(result.get("staging"), dict):
-                stage = result["staging"]
-
-                st.subheader("Staging Result")
-
-                st.markdown(
-                    f"### Stage {stage['rule_based_stage']}"
-                )
-
-                st.write("**TNM classification:**", stage["TNM"])
-
-                if "ml_stage" in stage:
-                    st.write("**ML predicted stage:**", stage["ml_stage"])
-
-                    st.write("Top three ML predictions:")
-
-                    for name, probability in stage["ml_top3"].items():
-                        st.write(
-                            f"{name}: {probability * 100:.1f}%"
-                        )
-
-                st.info(
-                    "The staging ML model uses synthetic demonstration "
-                    "training data. Its probabilities are not clinically "
-                    "validated."
-                )
-
-            # ---------------- REPORT ----------------
-            report = [
-                "BREAST CANCER CHECK - EDUCATIONAL REPORT",
-                "Date: " + datetime.now().strftime("%Y-%m-%d %H:%M"),
-                "",
-                "Clinical input:",
-                str(clinical),
-                "",
-                "Cell sample: " + sample_label,
-                "",
-                "Results:",
-                str(result),
-                "",
-                "EDUCATIONAL USE ONLY. NOT A MEDICAL DIAGNOSIS."
-            ]
-
-            if full:
-                report.insert(6, "Diagnosis: " + str(diagnosis))
-
-            st.download_button(
-                "⬇️ Download Result Report",
-                data="\n".join(report),
-                file_name="breast_cancer_report.txt",
-                mime="text/plain"
+        with st.spinner("Analyzing the sample..."):
+            st.session_state.screening_result = bc.full_pipeline(
+                edited, clinical
             )
-
     except Exception as e:
-        st.error(f"An error occurred: {e}")
+        st.session_state.screening_result = None
+        st.session_state.screening_error = str(e)
 
-# ---------------- FOOTER ----------------
+if st.session_state.screening_error:
+    st.error("The screening could not be completed.")
+    st.caption(st.session_state.screening_error)
+
+result = st.session_state.screening_result
+
+if result:
+    diagnosis = result["diagnosis"]
+    is_malignant = diagnosis["label"] == "Malignant"
+
+    st.subheader("Screening result")
+
+    if is_malignant:
+        st.markdown(
+            '<div class="result" style="background:#c93655">'
+            'Model predicts a malignant pattern</div>',
+            unsafe_allow_html=True
+        )
+    else:
+        st.markdown(
+            '<div class="result" style="background:#16845b">'
+            'Model predicts a benign pattern</div>',
+            unsafe_allow_html=True
+        )
+
+    left, right = st.columns(2)
+    left.metric(
+        "Malignant probability",
+        f'{diagnosis["p_malignant"] * 100:.2f}%'
+    )
+    right.metric(
+        "Benign probability",
+        f'{diagnosis["p_benign"] * 100:.2f}%'
+    )
+
+    stage = result.get("staging")
+
+    if is_malignant and isinstance(stage, dict):
+        st.subheader("Demonstration stage estimate")
+        st.markdown(f"## Stage {stage['rule_based_stage']}")
+        st.write("**TNM classification:**", stage["TNM"])
+
+        if "ml_stage" in stage:
+            st.write("**Staging model estimate:**", stage["ml_stage"])
+
+        st.info(
+            "The staging model uses synthetic demonstration data. "
+            "Its results are not clinically validated."
+        )
+    else:
+        st.info(
+            "No stage is shown because this model predicted a benign pattern."
+        )
+
+    report = [
+        "BREAST CANCER CHECK - EDUCATIONAL REPORT",
+        "Date: " + datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "",
+        "Clinical input:",
+        str(clinical),
+        "",
+        "Cell sample: " + sample_label,
+        "",
+        "Results:",
+        str(result),
+        "",
+        "EDUCATIONAL USE ONLY. NOT A MEDICAL DIAGNOSIS."
+    ]
+
+    st.download_button(
+        "⬇️ Download Result Report",
+        data="\n".join(report),
+        file_name="breast_cancer_report.txt",
+        mime="text/plain"
+    )
+    # ---------------- FOOTER ----------------
 st.divider()
 
 st.markdown(
